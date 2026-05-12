@@ -1,6 +1,7 @@
 on:
   pull_request:
-    branches: "master"
+    branches:
+      - master
 
 jobs:
   build:
@@ -11,15 +12,37 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Configure CMake
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+        run: cmake --preset vs2022-x64
 
       - name: Build
-        run: cmake --build build --config Release --target AntivirusClient
+        run: cmake --build --preset build-release --target AntivirusClient AntivirusClientService
+
+      - name: Msi
+        run: cpack --preset msi-release-vs2022
+
+      - name: Verify artifact
+        shell: pwsh
+        run: |
+          $guiArtifact = "out/build/vs2022-x64/Release/AntivirusClient.exe"
+          $serviceArtifact = "out/build/vs2022-x64/Release/AntivirusClient.Service.exe"
+          if (-not (Test-Path $guiArtifact)) {
+            throw "Missing build artifact: $guiArtifact"
+          }
+          if (-not (Test-Path $serviceArtifact)) {
+            throw "Missing build artifact: $serviceArtifact"
+          }
+          $dlls = Get-ChildItem "out/build/vs2022-x64/Release" -Filter "*.dll" -File -ErrorAction SilentlyContinue
+          if ($null -eq $dlls -or $dlls.Count -eq 0) {
+            throw "No runtime DLLs were found in out/build/vs2022-x64/Release"
+          }
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: AntivirusClient-Release
           path: |
-            build/Release/*.exe
+            out/build/vs2022-x64/Release/AntivirusClient.exe
+            out/build/vs2022-x64/Release/AntivirusClient.Service.exe
+            out/build/vs2022-x64/Release/*.dll
+            out/build/vs2022-x64/*.msi
           retention-days: 30
